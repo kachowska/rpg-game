@@ -1,0 +1,796 @@
+<!DOCTYPE html>
+<html lang="ru">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Онлайн РПГ: Средневековье</title>
+    <script src="https://cdn.tailwindcss.com"></script>
+    <link href="https://fonts.googleapis.com/css2?family=MedievalSharp&family=Inter:wght@400;600&display=swap" rel="stylesheet">
+    <style>
+        body {
+            font-family: 'Inter', sans-serif;
+            overflow: hidden;
+            background-color: #1a1a1a;
+            color: #f0f0f0;
+        }
+        .font-medieval {
+            font-family: 'MedievalSharp', cursive;
+        }
+        #game-canvas {
+            background-color: #2d3748;
+            border: 2px solid #4a5568;
+            border-radius: 0.5rem;
+            image-rendering: pixelated; /* Makes scaled graphics look crisp */
+        }
+        .ui-panel {
+            background-color: rgba(26, 32, 44, 0.8);
+            backdrop-filter: blur(5px);
+            border: 1px solid #4a5568;
+            border-radius: 0.5rem;
+            box-shadow: 0 4px 6px rgba(0, 0, 0, 0.3);
+        }
+        .progress-bar-bg {
+            background-color: #4a5568;
+        }
+        .progress-bar-fill {
+            transition: width 0.3s ease-in-out;
+        }
+        .btn-primary {
+            background-color: #8a6e4b;
+            color: #f0e6d2;
+            border: 2px solid #5a4832;
+            transition: all 0.2s;
+        }
+        .btn-primary:hover {
+            background-color: #a88a65;
+            box-shadow: 0 0 10px #a88a65;
+        }
+        .btn-primary:disabled {
+            background-color: #4a5568;
+            cursor: not-allowed;
+        }
+        .modal {
+            background-color: rgba(0, 0, 0, 0.7);
+        }
+        input[type="text"] {
+            background-color: #2d3748;
+            border: 1px solid #4a5568;
+            color: #f0f0f0;
+        }
+        #npc-dialogue-history::-webkit-scrollbar {
+            width: 8px;
+        }
+        #npc-dialogue-history::-webkit-scrollbar-track {
+            background: #2d3748;
+        }
+        #npc-dialogue-history::-webkit-scrollbar-thumb {
+            background: #4a5568;
+            border-radius: 4px;
+        }
+    </style>
+</head>
+<body class="w-screen h-screen flex items-center justify-center">
+
+    <!-- Auth Screen -->
+    <div id="auth-screen" class="text-center p-8 ui-panel">
+        <h1 class="text-5xl font-medieval mb-6 text-yellow-300">Древние Земли</h1>
+        <p class="mb-8 text-gray-300">Войдите, чтобы начать свое приключение.</p>
+        <button id="login-btn" class="px-8 py-3 rounded-lg font-bold text-lg btn-primary">Войти Анонимно</button>
+        <p id="user-id-display" class="mt-4 text-xs text-gray-500"></p>
+    </div>
+
+    <!-- Character Creation Screen -->
+    <div id="character-creation-screen" class="hidden text-center p-8 ui-panel">
+        <h2 class="text-4xl font-medieval mb-6 text-yellow-300">Создание Героя</h2>
+        <input type="text" id="character-name-input" placeholder="Имя вашего героя" class="w-full max-w-xs p-2 rounded mb-4 text-center">
+        <div class="flex justify-center gap-4 mb-6">
+            <button class="char-class-btn p-4 rounded border-2 border-transparent hover:border-yellow-300" data-class="Warrior">
+                <div class="text-3xl">⚔️</div>
+                <div>Воин</div>
+            </button>
+            <button class="char-class-btn p-4 rounded border-2 border-transparent hover:border-yellow-300" data-class="Mage">
+                <div class="text-3xl">🔮</div>
+                <div>Маг</div>
+            </button>
+            <button class="char-class-btn p-4 rounded border-2 border-transparent hover:border-yellow-300" data-class="Archer">
+                <div class="text-3xl">🏹</div>
+                <div>Лучник</div>
+            </button>
+        </div>
+        <button id="create-character-btn" class="px-8 py-3 rounded-lg font-bold text-lg btn-primary" disabled>Создать</button>
+    </div>
+
+    <!-- Game UI -->
+    <div id="game-ui" class="hidden w-full h-full flex flex-col md:flex-row p-4 gap-4">
+        <!-- Left Panel -->
+        <!-- FIX: Reduced side panel width -->
+        <div class="w-full md:w-56 flex-shrink-0 ui-panel p-4 flex flex-col gap-4">
+            <h2 class="text-2xl font-medieval text-yellow-300 border-b border-gray-600 pb-2">Герой</h2>
+            <div id="player-info">
+                <p class="text-lg font-bold" id="player-name">Имя</p>
+                <p class="text-sm text-gray-400" id="player-class">Класс</p>
+                <p class="text-sm text-gray-400" id="player-level">Уровень: 1</p>
+            </div>
+            <div>
+                <span class="text-sm">Здоровье</span>
+                <div class="w-full progress-bar-bg rounded-full h-4">
+                    <div id="player-hp-bar" class="bg-red-600 h-4 rounded-full progress-bar-fill" style="width: 100%"></div>
+                </div>
+                <p id="player-hp-text" class="text-xs text-center">100 / 100</p>
+            </div>
+            <div>
+                <span class="text-sm">Опыт</span>
+                <div class="w-full progress-bar-bg rounded-full h-4">
+                    <div id="player-xp-bar" class="bg-blue-500 h-4 rounded-full progress-bar-fill" style="width: 0%"></div>
+                </div>
+                 <p id="player-xp-text" class="text-xs text-center">0 / 100</p>
+            </div>
+            <div class="mt-auto">
+                <p class="text-xs text-gray-500">Ваш ID:</p>
+                <p id="game-user-id" class="text-xs text-gray-400 break-words"></p>
+            </div>
+        </div>
+
+        <!-- Game Canvas -->
+        <div class="flex-grow flex items-center justify-center">
+            <canvas id="game-canvas"></canvas>
+        </div>
+
+        <!-- Right Panel (Chat/Log) -->
+        <!-- FIX: Reduced side panel width -->
+        <div class="w-full md:w-72 flex-shrink-0 ui-panel p-4 flex flex-col">
+            <h2 class="text-2xl font-medieval text-yellow-300 border-b border-gray-600 pb-2">Журнал</h2>
+            <div id="game-log" class="flex-grow overflow-y-auto text-sm space-y-2 py-2 pr-2"></div>
+        </div>
+    </div>
+    
+    <!-- Message Modal -->
+    <div id="message-modal" class="hidden fixed inset-0 modal flex items-center justify-center z-20">
+        <div class="ui-panel p-8 rounded-lg text-center max-w-sm">
+            <h3 id="message-title" class="text-2xl font-medieval mb-4"></h3>
+            <p id="message-text" class="mb-6"></p>
+            <button id="message-close-btn" class="btn-primary px-6 py-2 rounded">OK</button>
+        </div>
+    </div>
+
+    <!-- NPC Dialogue Modal -->
+    <div id="npc-dialogue-modal" class="hidden fixed inset-0 modal flex items-center justify-center z-10">
+        <div class="ui-panel p-6 rounded-lg text-center max-w-lg w-full h-3/4 flex flex-col">
+            <h3 id="npc-name" class="text-3xl font-medieval mb-4 text-yellow-300"></h3>
+            <div id="npc-dialogue-history" class="flex-grow bg-gray-800/50 rounded p-4 mb-4 overflow-y-auto text-left">
+                <!-- Dialogue history goes here -->
+            </div>
+            <div class="flex gap-2">
+                <input type="text" id="npc-dialogue-input" class="flex-grow p-2 rounded" placeholder="Спросите что-нибудь...">
+                <button id="npc-dialogue-send-btn" class="btn-primary px-6 py-2 rounded">✨ Отправить</button>
+            </div>
+             <button id="npc-dialogue-close-btn" class="mt-4 text-gray-400 hover:text-white">Закрыть</button>
+        </div>
+    </div>
+
+    <script type="module">
+        // Firebase Imports
+        import { initializeApp } from "https://www.gstatic.com/firebasejs/11.6.1/firebase-app.js";
+        import { getAuth, signInAnonymously, signInWithCustomToken, onAuthStateChanged } from "https://www.gstatic.com/firebasejs/11.6.1/firebase-auth.js";
+        import { getFirestore, doc, getDoc, setDoc, onSnapshot, collection, query, updateDoc, serverTimestamp } from "https://www.gstatic.com/firebasejs/11.6.1/firebase-firestore.js";
+
+        // --- CONFIGURATION ---
+ const firebaseConfig = {
+    apiKey: "AIzaSyAx-1Pk6KTaBbve2nK3C9JpyFP-oSu0U2A",
+    authDomain: "game-prg.firebaseapp.com",
+    projectId: "game-prg",
+    storageBucket: "game-prg.firebasestorage.app",
+    messagingSenderId: "890115029368",
+    appId: "1:890115029368:web:09ad5b047b07c84e3c708d",
+    measurementId: "G-E0TW9CFHWR"
+  };
+          const appId = typeof __app_id !== 'undefined' ? __app_id : 'default-rpg-app';
+        
+        // --- FIREBASE INITIALIZATION ---
+        const app = initializeApp(firebaseConfig);
+        const auth = getAuth(app);
+        const db = getFirestore(app);
+
+        // --- GAME CONSTANTS ---
+        const TILE_SIZE = 40;
+        const MAP_WIDTH_TILES = 35;
+        const MAP_HEIGHT_TILES = 25;
+        const PLAYER_SPEED = 0.1;
+
+        // --- GAME STATE ---
+        let localPlayer = null;
+        let otherPlayers = {};
+        let monsters = {};
+        let npcs = {
+            'eldrin': {
+                id: 'eldrin',
+                name: 'Элдрин',
+                x: 8,
+                y: 4,
+                color: '#add8e6',
+                dialogueHistory: [],
+                persona: "Ты Элдрин, древний и мудрый волшебник в мире меча и магии. Ты говоришь загадками и даешь туманные советы. Ты видел падение империй и рождение звезд. Твои ответы короткие, таинственные и полны скрытого смысла. Ты обращаешься к игроку 'путник'."
+            }
+        };
+        let camera = {
+            x: 0,
+            y: 0,
+            width: 0,
+            height: 0,
+        };
+        let gameLoopId = null;
+        let keysPressed = {};
+        let selectedClass = null;
+
+        // --- UI ELEMENTS ---
+        const authScreen = document.getElementById('auth-screen');
+        const characterCreationScreen = document.getElementById('character-creation-screen');
+        const gameUi = document.getElementById('game-ui');
+        const loginBtn = document.getElementById('login-btn');
+        const createCharacterBtn = document.getElementById('create-character-btn');
+        const characterNameInput = document.getElementById('character-name-input');
+        const canvas = document.getElementById('game-canvas');
+        const ctx = canvas.getContext('2d');
+        const log = document.getElementById('game-log');
+        const npcDialogueModal = document.getElementById('npc-dialogue-modal');
+
+        // --- MAP DATA ---
+        const mapData = [
+            [1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1],
+            [1,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,1,0,0,0,0,0,0,0,0,0,0,0,0,0,0,2,2,0,1],
+            [1,0,0,1,1,0,0,0,0,0,0,0,0,0,0,0,1,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,1],
+            [1,0,0,1,1,0,0,0,0,0,0,0,0,0,0,0,1,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,1],
+            [1,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,1,1,1,1,0,0,0,0,0,0,0,0,1],
+            [1,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,1,0,0,0,0,0,0,0,0,1],
+            [1,0,0,0,0,0,0,2,2,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,1,0,0,0,0,0,0,0,0,1],
+            [1,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,1],
+            [1,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,1],
+            [1,2,0,0,0,0,0,0,0,0,0,1,1,1,1,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,1],
+            [1,0,0,0,0,0,0,0,0,0,0,0,0,0,1,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,1],
+            [1,0,0,0,0,0,0,0,0,0,0,0,0,0,1,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,1],
+            [1,0,0,0,0,0,0,0,0,0,0,0,0,0,1,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,1],
+            [1,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,1],
+            [1,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,1],
+            [1,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,1],
+            [1,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,1],
+            [1,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,1],
+            [1,0,0,0,0,0,1,1,1,1,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,1],
+            [1,0,0,0,0,0,1,0,0,1,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,1],
+            [1,0,2,0,0,0,1,0,0,1,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,1],
+            [1,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,1],
+            [1,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,1],
+            [1,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,1],
+            [1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1]
+        ];
+
+        // --- AUTHENTICATION ---
+        async function handleAuth() {
+            try {
+                if (typeof __initial_auth_token !== 'undefined' && __initial_auth_token) {
+                    await signInWithCustomToken(auth, __initial_auth_token);
+                } else {
+                    await signInAnonymously(auth);
+                }
+            } catch (error) {
+                console.error("Authentication failed:", error);
+                showMessage("Ошибка", "Не удалось войти. Пожалуйста, обновите страницу.");
+            }
+        }
+
+        onAuthStateChanged(auth, async (user) => {
+            if (user) {
+                document.getElementById('user-id-display').textContent = `Ваш анонимный ID: ${user.uid}`;
+                const playerDocRef = doc(db, "artifacts", appId, "users", user.uid, "characters", "main");
+                const playerDoc = await getDoc(playerDocRef);
+
+                if (playerDoc.exists()) {
+                    localPlayer = { id: user.uid, ...playerDoc.data() };
+                    startGame();
+                } else {
+                    authScreen.classList.add('hidden');
+                    characterCreationScreen.classList.remove('hidden');
+                }
+            }
+        });
+        
+        loginBtn.addEventListener('click', handleAuth);
+
+        // --- CHARACTER CREATION ---
+        document.querySelectorAll('.char-class-btn').forEach(btn => {
+            btn.addEventListener('click', () => {
+                document.querySelectorAll('.char-class-btn').forEach(b => b.classList.remove('border-yellow-300', 'bg-gray-700'));
+                btn.classList.add('border-yellow-300', 'bg-gray-700');
+                selectedClass = btn.dataset.class;
+                checkCreateCharacterButton();
+            });
+        });
+
+        characterNameInput.addEventListener('input', checkCreateCharacterButton);
+
+        function checkCreateCharacterButton() {
+            const name = characterNameInput.value.trim();
+            createCharacterBtn.disabled = !(name && selectedClass);
+        }
+
+        createCharacterBtn.addEventListener('click', async () => {
+            const name = characterNameInput.value.trim();
+            if (!name || !selectedClass) return;
+            const user = auth.currentUser;
+            if (!user) return;
+
+            const newPlayerData = {
+                name: name, class: selectedClass, level: 1, maxHp: 100, hp: 100, xp: 0,
+                xpToNextLevel: 100, x: 5, y: 5,
+                color: `#${Math.floor(Math.random()*16777215).toString(16).padStart(6, '0')}`,
+                lastSeen: serverTimestamp()
+            };
+            const playerDocRef = doc(db, "artifacts", appId, "users", user.uid, "characters", "main");
+            await setDoc(playerDocRef, newPlayerData);
+            localPlayer = { id: user.uid, ...newPlayerData };
+            startGame();
+        });
+
+        // --- GAME START ---
+        function startGame() {
+            characterCreationScreen.classList.add('hidden');
+            authScreen.classList.add('hidden');
+            gameUi.classList.remove('hidden');
+            document.getElementById('game-user-id').textContent = localPlayer.id;
+            resizeCanvas();
+            window.addEventListener('resize', resizeCanvas);
+            
+            const playersQuery = query(collection(db, "artifacts", appId, "public", "data", "players"));
+            onSnapshot(playersQuery, (snapshot) => {
+                snapshot.docChanges().forEach((change) => {
+                    const playerData = change.doc.data();
+                    const playerId = change.doc.id;
+                    if (playerId === localPlayer.id) return;
+                    if (change.type === "added" || change.type === "modified") {
+                        if (!otherPlayers[playerId]) addLogMessage(`${playerData.name} вошел в игру.`, 'text-green-400');
+                        otherPlayers[playerId] = { id: playerId, ...playerData };
+                    } else if (change.type === "removed") {
+                        if (otherPlayers[playerId]) {
+                           addLogMessage(`${otherPlayers[playerId].name} покинул игру.`, 'text-red-400');
+                           delete otherPlayers[playerId];
+                        }
+                    }
+                });
+            });
+            
+            const monstersQuery = query(collection(db, "artifacts", appId, "public", "data", "monsters"));
+            onSnapshot(monstersQuery, (snapshot) => {
+                 snapshot.docChanges().forEach((change) => {
+                    const monsterId = change.doc.id;
+                    if (change.type === "modified") {
+                        const oldMonsterData = monsters[monsterId];
+                        const newMonsterData = { id: monsterId, ...change.doc.data() };
+                        // FIX: Check if the monster just respawned to show the message once
+                        if (oldMonsterData && oldMonsterData.hp <= 0 && newMonsterData.hp > 0) {
+                            addLogMessage(`${newMonsterData.name} возродился!`, 'text-gray-400');
+                        }
+                        monsters[monsterId] = newMonsterData;
+                    } else if (change.type === "added") {
+                        monsters[monsterId] = { id: monsterId, ...change.doc.data() };
+                    } else if (change.type === "removed") {
+                        delete monsters[monsterId];
+                    }
+                });
+                if (snapshot.empty) spawnInitialMonsters();
+            });
+
+            window.addEventListener('keydown', (e) => { keysPressed[e.key.toLowerCase()] = true; });
+            window.addEventListener('keyup', (e) => { keysPressed[e.key.toLowerCase()] = false; });
+            canvas.addEventListener('click', handleCanvasClick);
+
+            updateUI();
+            addLogMessage(`Добро пожаловать, ${localPlayer.name}!`, 'text-yellow-300');
+            gameLoopId = requestAnimationFrame(gameLoop);
+        }
+        
+        async function spawnInitialMonsters() {
+            const initialMonsters = [
+                { id: 'goblin1', name: 'Гоблин', hp: 30, maxHp: 30, x: 25, y: 15, xp: 10, damage: 5, color: 'lightgreen' },
+                { id: 'goblin2', name: 'Гоблин', hp: 30, maxHp: 30, x: 30, y: 8, xp: 10, damage: 5, color: 'lightgreen' },
+                { id: 'orc1', name: 'Орк', hp: 80, maxHp: 80, x: 10, y: 22, xp: 30, damage: 12, color: 'darkgreen' },
+                { id: 'goblin3', name: 'Гоблин', hp: 30, maxHp: 30, x: 18, y: 5, xp: 10, damage: 5, color: 'lightgreen' },
+            ];
+            for (const monster of initialMonsters) {
+                const monsterDocRef = doc(db, "artifacts", appId, "public", "data", "monsters", monster.id);
+                await setDoc(monsterDocRef, monster);
+            }
+        }
+
+        // --- GAME LOOP & RENDERING ---
+        let lastUpdateTime = 0;
+        const updateInterval = 100;
+
+        function gameLoop(timestamp) {
+            update();
+            draw();
+            if (timestamp - lastUpdateTime > updateInterval) {
+                updateFirestorePlayerPosition();
+                lastUpdateTime = timestamp;
+            }
+            gameLoopId = requestAnimationFrame(gameLoop);
+        }
+
+        function update() {
+            let dx = 0;
+            let dy = 0;
+            if (keysPressed['w'] || keysPressed['arrowup']) dy -= PLAYER_SPEED;
+            if (keysPressed['s'] || keysPressed['arrowdown']) dy += PLAYER_SPEED;
+            if (keysPressed['a'] || keysPressed['arrowleft']) dx -= PLAYER_SPEED;
+            if (keysPressed['d'] || keysPressed['arrowright']) dx += PLAYER_SPEED;
+
+            if (dx !== 0 || dy !== 0) {
+                const newX = localPlayer.x + dx;
+                const newY = localPlayer.y + dy;
+                const tileX = Math.floor(newX);
+                const tileY = Math.floor(newY);
+                if (mapData[tileY] && mapData[tileY][tileX] === 0) {
+                     localPlayer.x = newX;
+                     localPlayer.y = newY;
+                }
+            }
+            
+            camera.x = localPlayer.x * TILE_SIZE - camera.width / 2;
+            camera.y = localPlayer.y * TILE_SIZE - camera.height / 2;
+            camera.x = Math.max(0, Math.min(camera.x, MAP_WIDTH_TILES * TILE_SIZE - camera.width));
+            camera.y = Math.max(0, Math.min(camera.y, MAP_HEIGHT_TILES * TILE_SIZE - camera.height));
+        }
+
+        function draw() {
+            ctx.clearRect(0, 0, canvas.width, canvas.height);
+            ctx.save();
+            ctx.translate(-camera.x, -camera.y);
+            drawMap();
+            drawNpcs();
+            drawMonsters();
+            drawOtherPlayers();
+            drawPlayer(localPlayer);
+            ctx.restore();
+        }
+
+        function drawMap() {
+            for (let y = 0; y < MAP_HEIGHT_TILES; y++) {
+                for (let x = 0; x < MAP_WIDTH_TILES; x++) {
+                    const tile = mapData[y][x];
+                    let color;
+                    switch (tile) {
+                        case 0: color = '#38a169'; break; // Grass
+                        case 1: color = '#2f855a'; break; // Tree
+                        case 2: color = '#718096'; break; // Rock
+                        default: color = '#2d3748';
+                    }
+                    ctx.fillStyle = color;
+                    ctx.fillRect(x * TILE_SIZE, y * TILE_SIZE, TILE_SIZE, TILE_SIZE);
+                }
+            }
+        }
+
+        function drawPlayer(player) {
+            if (!player) return;
+            const radius = TILE_SIZE / 2.5;
+            ctx.fillStyle = player.color || 'blue';
+            ctx.beginPath();
+            ctx.arc(player.x * TILE_SIZE, player.y * TILE_SIZE, radius, 0, Math.PI * 2);
+            ctx.fill();
+            ctx.fillStyle = 'white';
+            ctx.textAlign = 'center';
+            ctx.font = '14px Inter';
+            ctx.fillText(player.name, player.x * TILE_SIZE, player.y * TILE_SIZE - (radius + 4));
+        }
+
+        function drawOtherPlayers() {
+            for (const id in otherPlayers) drawPlayer(otherPlayers[id]);
+        }
+        
+        function drawMonsters() {
+            for (const id in monsters) {
+                const monster = monsters[id];
+                const radius = TILE_SIZE / 2.5;
+                ctx.fillStyle = monster.color || 'red';
+                ctx.beginPath();
+                ctx.arc(monster.x * TILE_SIZE, monster.y * TILE_SIZE, radius, 0, Math.PI * 2);
+                ctx.fill();
+                ctx.fillStyle = 'white';
+                ctx.textAlign = 'center';
+                ctx.font = '14px Inter';
+                ctx.fillText(monster.name, monster.x * TILE_SIZE, monster.y * TILE_SIZE - (radius + 10));
+                const hpPercentage = monster.hp / monster.maxHp;
+                ctx.fillStyle = '#4a5568';
+                ctx.fillRect(monster.x * TILE_SIZE - radius, monster.y * TILE_SIZE - (radius + 5), radius * 2, 6);
+                ctx.fillStyle = 'red';
+                ctx.fillRect(monster.x * TILE_SIZE - radius, monster.y * TILE_SIZE - (radius + 5), (radius * 2) * hpPercentage, 6);
+            }
+        }
+
+        function drawNpcs() {
+             for (const id in npcs) {
+                const npc = npcs[id];
+                const radius = TILE_SIZE / 2.5;
+                ctx.fillStyle = npc.color;
+                ctx.beginPath();
+                ctx.arc(npc.x * TILE_SIZE, npc.y * TILE_SIZE, radius, 0, Math.PI * 2);
+                ctx.fill();
+                ctx.fillStyle = 'yellow';
+                ctx.textAlign = 'center';
+                ctx.font = 'bold 16px Inter';
+                ctx.fillText(npc.name, npc.x * TILE_SIZE, npc.y * TILE_SIZE - (radius + 4));
+                ctx.font = 'bold 20px Inter';
+                ctx.fillText('?', npc.x * TILE_SIZE, npc.y * TILE_SIZE + (radius / 2));
+            }
+        }
+        
+        async function handleCanvasClick(event) {
+            const rect = canvas.getBoundingClientRect();
+            const scaleX = canvas.width / rect.width;
+            const scaleY = canvas.height / rect.height;
+            const clickX = ((event.clientX - rect.left) * scaleX + camera.x) / TILE_SIZE;
+            const clickY = ((event.clientY - rect.top) * scaleY + camera.y) / TILE_SIZE;
+
+            for (const id in monsters) {
+                const monster = monsters[id];
+                if (Math.hypot(clickX - monster.x, clickY - monster.y) < 1) {
+                    attackMonster(monster);
+                    return;
+                }
+            }
+
+            for (const id in npcs) {
+                const npc = npcs[id];
+                if (Math.hypot(clickX - npc.x, clickY - npc.y) < 1) {
+                    interactWithNpc(npc);
+                    return;
+                }
+            }
+        }
+        
+        async function attackMonster(monster) {
+            // FIX: Prevent attacking dead monsters
+            if (monster.hp <= 0) return;
+
+            if (Math.hypot(localPlayer.x - monster.x, localPlayer.y - monster.y) > 2) {
+                addLogMessage(`Вы слишком далеко от ${monster.name}.`, 'text-gray-400');
+                return;
+            }
+            
+            const playerDamage = 10 + localPlayer.level * 2;
+            const newMonsterHp = Math.max(0, monster.hp - playerDamage);
+            const monsterDocRef = doc(db, "artifacts", appId, "public", "data", "monsters", monster.id);
+            
+            if (newMonsterHp <= 0) {
+                addLogMessage(`Вы победили ${monster.name} и получили ${monster.xp} опыта!`, 'text-yellow-400');
+                
+                // Update monster's HP to 0 in Firestore to signal death to other players
+                await updateDoc(monsterDocRef, { hp: 0 });
+                
+                setTimeout(async () => {
+                    // Respawn the monster by resetting its data
+                    await setDoc(monsterDocRef, { ...monster, hp: monster.maxHp });
+                }, 10000); // Respawn after 10 seconds
+                
+                localPlayer.xp += monster.xp;
+                if (localPlayer.xp >= localPlayer.xpToNextLevel) levelUp();
+                updateUI();
+                const playerDocRef = doc(db, "artifacts", appId, "users", localPlayer.id, "characters", "main");
+                await updateDoc(playerDocRef, { xp: localPlayer.xp, level: localPlayer.level, xpToNextLevel: localPlayer.xpToNextLevel, hp: localPlayer.hp, maxHp: localPlayer.maxHp });
+
+            } else {
+                 await updateDoc(monsterDocRef, { hp: newMonsterHp });
+                 addLogMessage(`Вы атаковали ${monster.name} на ${playerDamage} урона.`, 'text-white');
+                 
+                setTimeout(async () => {
+                    // Check if monster is still alive before it retaliates
+                    const currentMonsterState = monsters[monster.id];
+                    if (currentMonsterState && currentMonsterState.hp > 0) {
+                        const newPlayerHp = Math.max(0, localPlayer.hp - monster.damage);
+                        localPlayer.hp = newPlayerHp;
+                        addLogMessage(`${monster.name} атаковал вас на ${monster.damage} урона.`, 'text-red-400');
+                        updateUI();
+                        
+                        const playerDocRef = doc(db, "artifacts", appId, "users", localPlayer.id, "characters", "main");
+                        await updateDoc(playerDocRef, { hp: newPlayerHp });
+                        
+                        if (newPlayerHp <= 0) playerDeath();
+                    }
+                }, 500);
+            }
+        }
+        
+        function playerDeath() {
+            addLogMessage('Вы были повержены!', 'font-bold text-red-600');
+            localPlayer.hp = localPlayer.maxHp;
+            localPlayer.x = 5;
+            localPlayer.y = 5;
+            updateUI();
+            updateFirestorePosition(true);
+        }
+        
+        function levelUp() {
+            localPlayer.level++;
+            localPlayer.xp -= localPlayer.xpToNextLevel;
+            localPlayer.xpToNextLevel = Math.floor(localPlayer.xpToNextLevel * 1.5);
+            localPlayer.maxHp += 20;
+            localPlayer.hp = localPlayer.maxHp;
+            addLogMessage(`Поздравляем! Вы достигли ${localPlayer.level} уровня!`, 'font-bold text-green-400');
+            showMessage("Уровень повышен!", `Вы достигли ${localPlayer.level} уровня! Ваше здоровье увеличено.`);
+        }
+
+        // --- NPC Interaction & Gemini API ---
+        function interactWithNpc(npc) {
+            if (Math.hypot(localPlayer.x - npc.x, localPlayer.y - npc.y) > 2.5) {
+                addLogMessage(`Подойдите поближе к ${npc.name}, чтобы поговорить.`, 'text-gray-400');
+                return;
+            }
+            document.getElementById('npc-name').textContent = npc.name;
+            const historyContainer = document.getElementById('npc-dialogue-history');
+            historyContainer.innerHTML = '';
+            
+            const greeting = document.createElement('p');
+            greeting.innerHTML = `<strong class="text-yellow-300">${npc.name}:</strong> Приветствую тебя, путник. Что привело тебя в эти земли?`;
+            historyContainer.appendChild(greeting);
+            
+            npcDialogueModal.classList.remove('hidden');
+        }
+
+        const sendBtn = document.getElementById('npc-dialogue-send-btn');
+        const input = document.getElementById('npc-dialogue-input');
+
+        sendBtn.addEventListener('click', () => handleNpcDialogue(npcs['eldrin']));
+        input.addEventListener('keyup', (e) => {
+            if (e.key === 'Enter') handleNpcDialogue(npcs['eldrin']);
+        });
+        
+        document.getElementById('npc-dialogue-close-btn').addEventListener('click', () => {
+            npcDialogueModal.classList.add('hidden');
+            npcs['eldrin'].dialogueHistory = []; // Clear history on close
+        });
+
+        async function handleNpcDialogue(npc) {
+            const userInput = input.value.trim();
+            if (!userInput) return;
+            
+            addDialogueLine(localPlayer.name, userInput, 'text-blue-300');
+            input.value = '';
+            sendBtn.disabled = true;
+            sendBtn.textContent = '...';
+
+            npc.dialogueHistory.push({ role: "user", parts: [{ text: userInput }] });
+            
+            try {
+                const aiResponse = await getGeminiResponse(npc);
+                npc.dialogueHistory.push({ role: "model", parts: [{ text: aiResponse }] });
+                addDialogueLine(npc.name, aiResponse, 'text-yellow-300');
+            } catch (error) {
+                console.error("Gemini API error:", error);
+                addDialogueLine(npc.name, "Прости, путник, я сейчас не в духе говорить.", 'text-red-400');
+            } finally {
+                sendBtn.disabled = false;
+                sendBtn.innerHTML = '✨ Отправить';
+            }
+        }
+
+        function addDialogueLine(speaker, text, speakerClass) {
+            const historyContainer = document.getElementById('npc-dialogue-history');
+            const line = document.createElement('p');
+            line.innerHTML = `<strong class="${speakerClass}">${speaker}:</strong> ${text}`;
+            historyContainer.appendChild(line);
+            historyContainer.scrollTop = historyContainer.scrollHeight;
+        }
+
+        async function getGeminiResponse(npc) {
+             const fullPrompt = [
+                { role: "user", parts: [{ text: npc.persona }] },
+                { role: "model", parts: [{ text: "Да, мой повелитель. Я готов." }] },
+                ...npc.dialogueHistory
+            ];
+
+            const payload = { contents: fullPrompt };
+            const apiKey = ""; 
+            const apiUrl = `https://generativelanguage.googleapis.com/v1beta/models/gemini-2.5-flash-preview-05-20:generateContent?key=${apiKey}`;
+            
+            const response = await fetch(apiUrl, {
+                method: 'POST',
+                headers: { 'Content-Type': 'application/json' },
+                body: JSON.stringify(payload)
+            });
+
+            if (!response.ok) {
+                throw new Error(`API request failed with status ${response.status}`);
+            }
+
+            const result = await response.json();
+            if (result.candidates && result.candidates.length > 0 &&
+                result.candidates[0].content && result.candidates[0].content.parts &&
+                result.candidates[0].content.parts.length > 0) {
+                return result.candidates[0].content.parts[0].text;
+            } else {
+                console.error("Unexpected API response structure:", result);
+                return "Мысли покинули меня...";
+            }
+        }
+
+        // --- UTILITIES ---
+        function resizeCanvas() {
+            const container = canvas.parentElement;
+            const containerW = container.clientWidth;
+            const containerH = container.clientHeight;
+            
+            const viewWidthTiles = 20;
+            const viewHeightTiles = 15;
+            canvas.width = viewWidthTiles * TILE_SIZE;
+            canvas.height = viewHeightTiles * TILE_SIZE;
+
+            camera.width = canvas.width;
+            camera.height = canvas.height;
+
+            const canvasRatio = canvas.width / canvas.height;
+            const containerRatio = containerW / containerH;
+
+            let finalWidth, finalHeight;
+
+            if (containerRatio > canvasRatio) {
+                // FIX: Use full container height
+                finalHeight = containerH;
+                finalWidth = finalHeight * canvasRatio;
+            } else {
+                // FIX: Use full container width
+                finalWidth = containerW;
+                finalHeight = finalWidth / canvasRatio;
+            }
+
+            canvas.style.width = `${finalWidth}px`;
+            canvas.style.height = `${finalHeight}px`;
+        }
+        
+        async function updateFirestorePlayerPosition(forceUpdate = false) {
+            if (!localPlayer || !auth.currentUser) return;
+            const playerPublicDocRef = doc(db, "artifacts", appId, "public", "data", "players", localPlayer.id);
+            const publicData = {
+                name: localPlayer.name, class: localPlayer.class, level: localPlayer.level,
+                x: localPlayer.x, y: localPlayer.y, color: localPlayer.color,
+                lastSeen: serverTimestamp()
+            };
+            await setDoc(playerPublicDocRef, publicData, { merge: true });
+            
+            if(forceUpdate) {
+                const playerPrivateDocRef = doc(db, "artifacts", appId, "users", localPlayer.id, "characters", "main");
+                await updateDoc(playerPrivateDocRef, { x: localPlayer.x, y: localPlayer.y, hp: localPlayer.hp });
+            }
+        }
+
+        function updateUI() {
+            if (!localPlayer) return;
+            document.getElementById('player-name').textContent = localPlayer.name;
+            document.getElementById('player-class').textContent = localPlayer.class;
+            document.getElementById('player-level').textContent = `Уровень: ${localPlayer.level}`;
+            const hpPercent = (localPlayer.hp / localPlayer.maxHp) * 100;
+            document.getElementById('player-hp-bar').style.width = `${hpPercent}%`;
+            document.getElementById('player-hp-text').textContent = `${localPlayer.hp} / ${localPlayer.maxHp}`;
+            const xpPercent = (localPlayer.xp / localPlayer.xpToNextLevel) * 100;
+            document.getElementById('player-xp-bar').style.width = `${xpPercent}%`;
+            document.getElementById('player-xp-text').textContent = `${localPlayer.xp} / ${localPlayer.xpToNextLevel}`;
+        }
+
+        function addLogMessage(message, className = '') {
+            const p = document.createElement('p');
+            p.textContent = `[${new Date().toLocaleTimeString()}]: ${message}`;
+            if (className) p.className = className;
+            log.appendChild(p);
+            log.scrollTop = log.scrollHeight;
+        }
+        
+        function showMessage(title, text) {
+            document.getElementById('message-title').textContent = title;
+            document.getElementById('message-text').textContent = text;
+            document.getElementById('message-modal').classList.remove('hidden');
+        }
+
+        document.getElementById('message-close-btn').addEventListener('click', () => {
+            document.getElementById('message-modal').classList.add('hidden');
+        });
+
+    </script>
+</body>
+</html>
